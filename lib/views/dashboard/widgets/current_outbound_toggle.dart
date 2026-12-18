@@ -55,7 +55,7 @@ class _StartPressState extends ConsumerState<_StartPress> {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
     final ring = _focused
-        ? focusRingSide(colorScheme, fill: colorScheme.primary, standsOff: true)
+        ? focusRingSide(colorScheme, standsOff: true)
         : null;
     final requested =
         ref.watch(androidServiceViewProvider.select((s) => s.last?.wanted)) ??
