@@ -18,14 +18,11 @@ ButtonStyle statusBadgeStyle(
     backgroundColor: glass
         ? Colors.transparent
         : background ?? context.raisedSurfaceLevel.colorOf(scheme),
-    backgroundLayer: glass
-        ? ButtonBackground(
-            _glassBackground(
-              background == null
-                  ? LiquidGlassStyle.regular(scheme)
-                  : LiquidGlassStyle.tinted(scheme, background),
-            ),
-            fill: WidgetStatePropertyAll(background),
+    backgroundBuilder: glass
+        ? _glassBackground(
+            background == null
+                ? LiquidGlassStyle.regular(scheme)
+                : LiquidGlassStyle.tinted(scheme, background),
           )
         : null,
   );
