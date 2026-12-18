@@ -268,11 +268,13 @@ class _ProviderItemState extends ConsumerState<ProviderItem> {
   Widget build(BuildContext context) {
     final isUpdating = ref.watch(isUpdatingProvider(provider.updatingKey));
     final previewable = _file != _ProviderFile.binary;
+    final menuItems = isUpdating ? const <PopupMenuItem>[] : _menuItems(context);
     return ContextMenuRegion(
-      menuItems: isUpdating ? null : _menuItems(context),
+      menuItems: menuItems.isEmpty ? null : menuItems,
       child: _ExternalProviderItem(
         provider: provider,
         isUpdating: isUpdating,
+        menuItems: menuItems,
         onPressed: isUpdating || !previewable
             ? null
             : () => _handlePreviewProvider(context),
@@ -284,11 +286,13 @@ class _ProviderItemState extends ConsumerState<ProviderItem> {
 class _ExternalProviderItem extends StatelessWidget {
   final ExternalProvider provider;
   final bool isUpdating;
+  final List<PopupMenuItem> menuItems;
   final VoidCallback? onPressed;
 
   const _ExternalProviderItem({
     required this.provider,
     required this.isUpdating,
+    required this.menuItems,
     this.onPressed,
   });
 
@@ -299,6 +303,16 @@ class _ExternalProviderItem extends StatelessWidget {
     final updateAt = provider.updateAt;
     final subscriptionInfo = provider.subscriptionInfo;
     final usage = subscriptionInfo?.usage;
+    final moreButton = menuItems.isEmpty
+        ? null
+        : PopupAnchor(
+            targetBuilder: (open) => IconButton(
+              tooltip: context.appLocalizations.more,
+              onPressed: open,
+              icon: const GlyphIcon(AppGlyphs.more),
+            ),
+            popupBuilder: (_) => PopupMenu(items: menuItems),
+          );
     return DecorationListItem(
       onPressed: onPressed,
       title: ChipTitle(
@@ -320,14 +334,25 @@ class _ExternalProviderItem extends StatelessWidget {
           children: [...previous, ?current],
         ),
         child: isUpdating
-            ? const ActivityIndicator(key: ValueKey('loading'), size: 24)
-            : LastUpdateTimeText(
-                key: const ValueKey('time'),
-                lastUpdateDate: updateAt.microsecondsSinceEpoch > 0
-                    ? updateAt
-                    : null,
-                compact: true,
-                style: context.listCaptionStyle,
+            ? const SizedBox(
+                key: ValueKey('loading'),
+                width: 40,
+                height: 40,
+                child: Center(child: ActivityIndicator(size: 24)),
+              )
+            : Row(
+                key: const ValueKey('ready'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  LastUpdateTimeText(
+                    lastUpdateDate: updateAt.microsecondsSinceEpoch > 0
+                        ? updateAt
+                        : null,
+                    compact: true,
+                    style: context.listCaptionStyle,
+                  ),
+                  if (moreButton != null) moreButton,
+                ],
               ),
       ),
     );
