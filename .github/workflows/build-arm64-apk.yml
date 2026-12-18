@@ -3,6 +3,8 @@ name: build-arm64-apk
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - 'hunerk-*'
       - 'v0.9.6-hunerk*'
@@ -138,86 +140,10 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Apply in-repo patches (theme + resources more button)
+      - name: Disable system navigation contrast mask
         run: |
-          set -euo pipefail
-          python3 <<'PY'
-          from pathlib import Path
-          p = Path('lib/manager/theme_manager.dart')
-          t = p.read_text()
-          t2 = t.replace('systemNavigationBarContrastEnforced: true', 'systemNavigationBarContrastEnforced: false')
-          p.write_text(t2)
-          print('theme contrast', 'changed' if t != t2 else 'already false or missing')
-          r = Path('lib/views/resources.dart')
-          text = r.read_text()
-          if 'PopupAnchor' in text and 'Glyphs.more' in text:
-              print('resources already has more button')
-          else:
-              old = '''  Widget _buildTrailing(BuildContext context) {
-    final chip = this.chip;
-    final colorScheme = context.colorScheme;
-    return AnimatedSwitcher(
-      duration: context.motionDuration(commonDuration),
-      layoutBuilder: (currentChild, previousChildren) => Stack(
-        alignment: AlignmentDirectional.centerEnd,
-        children: [...previousChildren, ?currentChild],
-      ),
-      child: isUpdating
-          ? const ActivityIndicator(key: ValueKey('updating'), size: 24)
-          : chip == null
-          ? const SizedBox.shrink()
-          : TonalChip(
-              key: const ValueKey('chip'),
-              label: chip,
-              color: context.raisedSurfaceLevel.colorOf(colorScheme),
-              foregroundColor: colorScheme.onSurfaceVariant,
-            ),
-    );
-  }'''
-              new = '''  Widget _buildTrailing(BuildContext context) {
-    final chip = this.chip;
-    final colorScheme = context.colorScheme;
-    final appLocalizations = context.appLocalizations;
-    final status = isUpdating
-        ? const ActivityIndicator(key: ValueKey('updating'), size: 24)
-        : chip == null
-        ? null
-        : TonalChip(
-            key: const ValueKey('chip'),
-            label: chip,
-            color: context.raisedSurfaceLevel.colorOf(colorScheme),
-            foregroundColor: colorScheme.onSurfaceVariant,
-          );
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 4,
-      children: [
-        if (status != null)
-          AnimatedSwitcher(
-            duration: context.motionDuration(commonDuration),
-            layoutBuilder: (currentChild, previousChildren) => Stack(
-              alignment: AlignmentDirectional.centerEnd,
-              children: [...previousChildren, ?currentChild],
-            ),
-            child: status,
-          ),
-        if (!isUpdating)
-          PopupAnchor(
-            targetBuilder: (open) => IconButton(
-              tooltip: appLocalizations.more,
-              onPressed: open,
-              icon: const GlyphIcon(Glyphs.more),
-            ),
-            popupBuilder: (_) => PopupMenu(items: _menuItems(context)),
-          ),
-      ],
-    );
-  }'''
-              if old not in text:
-                  raise SystemExit('resources trailing block not found')
-              r.write_text(text.replace(old, new, 1))
-              print('resources more button applied')
-          PY
+          sed -i 's/systemNavigationBarContrastEnforced: true/systemNavigationBarContrastEnforced: false/' lib/manager/theme_manager.dart
+          grep -n systemNavigationBarContrastEnforced lib/manager/theme_manager.dart
 
       - name: Build Android arm64 APK (stable, no PRE banner)
         env:
