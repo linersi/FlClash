@@ -60,10 +60,6 @@
 ### 两个版本相同的系统栏设置
 - `theme_manager.dart` 里 `systemNavigationBarContrastEnforced: false`：系统导航栏透明、关闭对比度遮罩，底栏背景延伸到三键栏下方，与系统栏融为一体，无分界线。
 
-## 外部资源（0.8.99 逐项更新，入口在资源/配置页）
-- 仪表盘 / 资源管理 / 配置中的外部资源列表设置参考0.8.99的设置。
-- 仪表盘 / 资源管理 / 配置中的外部资源列表：每一行右侧有「更多」按钮（`PopupAnchor` + `IconButton`），菜单含编辑 / 预览 / 上传 / 同步（单独更新这一项）/ 订阅信息；长按或右键仍可打开同一菜单。
-
 ## 应用图标（恢复 0.9.5 的图标）
 - 0.9.6 新图标（彩色玻璃渐变）已撤回，Android 启动图标换回 0.9.5 的蓝紫色三条加圆点。
 - 恢复的文件：`android/app/src/main/res/` 下 `mipmap-*` 的 `ic_launcher*.webp` 和 `ic_launcher*.xml`、`drawable/ic_launcher_foreground*.xml`、`values/ic_launcher_background.xml`；`assets/images/icon.png`、`icon.ico`；`assets_source/images/icon/` 下 `glyph.svg`、`status_1~3.svg`。
