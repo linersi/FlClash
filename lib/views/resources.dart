@@ -379,7 +379,7 @@ class _ResourceItem extends StatelessWidget {
     final subtitleStyle = context.listCaptionStyle;
     return ContextMenuRegion(
       menuItems: _menuItems(context),
-      child: DecsheetsListItem(
+      child: DecorationListItem(
         onPressed: onEdit,
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: lastUpdateTime != null || pending
