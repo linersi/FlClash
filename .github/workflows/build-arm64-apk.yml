@@ -1,0 +1,242 @@
+name: build-arm64-apk
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'hunerk-*'
+      - 'v0.9.6-hunerk*'
+
+concurrency:
+  group: arm64-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  FLUTTER_VERSION: '3.50.2'
+  GO_VERSION: '1.27.3'
+  NDK_VERSION: r28c
+  CA_BUNDLE: cacert-2026-09-25.pem
+  CA_BUNDLE_SHA256: a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505
+
+jobs:
+  android-arm64:
+    name: Android arm64 APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Pin customized prism_ui (Hunerk)
+        run: |
+          set -euo pipefail
+          cd plugins/prism_ui
+          git remote set-url origin https://github.com/Hunerk/prism_ui.git
+          git fetch --depth 1 origin c7dc4c309006a389502fb8272830b2f98781a3d5
+          git checkout c7dc4c309006a389502fb8272830b2f98781a3d5
+          git log -1 --oneline
+
+      - name: Restore 0.9.5 launcher icons
+        env:
+          ICON_REF: 55176a5c771d864ba17c4307836a3e6b656b3eaf
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/linersi/FlClash/${ICON_REF}"
+          rm -f android/app/src/main/res/drawable/ic_launcher_monochrome.xml \
+                android/app/src/main/res/drawable/ic_launcher_plate.xml \
+                android/app/src/main/res/drawable-xxxhdpi/ic_launcher_art.webp
+          paths=(
+            android/app/src/main/res/drawable/ic_launcher_foreground.xml
+            android/app/src/main/res/drawable/ic_launcher_foreground_tv.xml
+            android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+            android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+            android/app/src/main/res/values/ic_launcher_background.xml
+            assets/images/icon.png
+            assets/images/icon.ico
+            assets_source/images/icon/glyph.svg
+            assets_source/images/icon/status_1.svg
+            assets_source/images/icon/status_2.svg
+            assets_source/images/icon/status_3.svg
+          )
+          for dens in hdpi mdpi xhdpi xxhdpi xxxhdpi; do
+            paths+=(
+              "android/app/src/main/res/mipmap-${dens}/ic_launcher.webp"
+              "android/app/src/main/res/mipmap-${dens}/ic_launcher_round.webp"
+            )
+          done
+          for dens in hdpi mdpi xhdpi xxhdpi xxxhdpi; do
+            paths+=("android/app/src/main/res/mipmap-television-${dens}/ic_launcher.webp")
+          done
+          paths+=(
+            android/app/src/main/res/mipmap-television-anydpi-v26/ic_launcher.xml
+            android/app/src/main/res/mipmap-xhdpi/ic_banner.png
+          )
+          for path in "${paths[@]}"; do
+            mkdir -p "$(dirname "$path")"
+            curl -fsSL "$base/$path" -o "$path"
+          done
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Setup NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          link-to-sdk: true
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Setup Android Signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE }}
+          SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/keystore.jks
+            chmod 600 android/app/keystore.jks
+            {
+              printf 'keyAlias=%s\n' "$SIGNING_KEY_ALIAS"
+              printf 'storePassword=%s\n' "$SIGNING_STORE_PASSWORD"
+              printf 'keyPassword=%s\n' "$SIGNING_KEY_PASSWORD"
+            } >> android/local.properties
+          else
+            echo "No KEYSTORE secret; building without custom signing."
+          fi
+
+      - name: Fetch CA certificates
+        run: |
+          curl -fsSL "https://curl.se/ca/${CA_BUNDLE}" -o /tmp/cacert.pem
+          echo "${CA_BUNDLE_SHA256}  /tmp/cacert.pem" | sha256sum -c -
+          mkdir -p concord/assets
+          cp /tmp/cacert.pem concord/assets/ca-certificates.crt
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Apply in-repo patches (theme + resources more button)
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          from pathlib import Path
+          p = Path('lib/manager/theme_manager.dart')
+          t = p.read_text()
+          t2 = t.replace('systemNavigationBarContrastEnforced: true', 'systemNavigationBarContrastEnforced: false')
+          p.write_text(t2)
+          print('theme contrast', 'changed' if t != t2 else 'already false or missing')
+          r = Path('lib/views/resources.dart')
+          text = r.read_text()
+          if 'PopupAnchor' in text and 'Glyphs.more' in text:
+              print('resources already has more button')
+          else:
+              old = '''  Widget _buildTrailing(BuildContext context) {
+    final chip = this.chip;
+    final colorScheme = context.colorScheme;
+    return AnimatedSwitcher(
+      duration: context.motionDuration(commonDuration),
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        alignment: AlignmentDirectional.centerEnd,
+        children: [...previousChildren, ?currentChild],
+      ),
+      child: isUpdating
+          ? const ActivityIndicator(key: ValueKey('updating'), size: 24)
+          : chip == null
+          ? const SizedBox.shrink()
+          : TonalChip(
+              key: const ValueKey('chip'),
+              label: chip,
+              color: context.raisedSurfaceLevel.colorOf(colorScheme),
+              foregroundColor: colorScheme.onSurfaceVariant,
+            ),
+    );
+  }'''
+              new = '''  Widget _buildTrailing(BuildContext context) {
+    final chip = this.chip;
+    final colorScheme = context.colorScheme;
+    final appLocalizations = context.appLocalizations;
+    final status = isUpdating
+        ? const ActivityIndicator(key: ValueKey('updating'), size: 24)
+        : chip == null
+        ? null
+        : TonalChip(
+            key: const ValueKey('chip'),
+            label: chip,
+            color: context.raisedSurfaceLevel.colorOf(colorScheme),
+            foregroundColor: colorScheme.onSurfaceVariant,
+          );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        if (status != null)
+          AnimatedSwitcher(
+            duration: context.motionDuration(commonDuration),
+            layoutBuilder: (currentChild, previousChildren) => Stack(
+              alignment: AlignmentDirectional.centerEnd,
+              children: [...previousChildren, ?currentChild],
+            ),
+            child: status,
+          ),
+        if (!isUpdating)
+          PopupAnchor(
+            targetBuilder: (open) => IconButton(
+              tooltip: appLocalizations.more,
+              onPressed: open,
+              icon: const GlyphIcon(Glyphs.more),
+            ),
+            popupBuilder: (_) => PopupMenu(items: _menuItems(context)),
+          ),
+      ],
+    );
+  }'''
+              if old not in text:
+                  raise SystemExit('resources trailing block not found')
+              r.write_text(text.replace(old, new, 1))
+              print('resources more button applied')
+          PY
+
+      - name: Build Android arm64 APK (stable, no PRE banner)
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: dart tool/package.dart android --arch arm64 --env stable -v
+
+      - name: Stage single APK
+        run: |
+          set -euo pipefail
+          apk=$(ls dist/*-android-arm64.apk | head -n1)
+          test -f "$apk"
+          mkdir -p out
+          cp -f "$apk" "out/$(basename "$apk")"
+          ls -lh out/
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlClash-android-arm64
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 14
