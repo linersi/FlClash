@@ -334,6 +334,17 @@ class _ResourceItem extends StatelessWidget {
   Widget _buildTrailing(BuildContext context) {
     final chip = this.chip;
     final colorScheme = context.colorScheme;
+    final items = _menuItems(context);
+    final moreButton = items.isEmpty
+        ? null
+        : PopupAnchor(
+            targetBuilder: (open) => IconButton(
+              tooltip: context.appLocalizations.more,
+              onPressed: open,
+              icon: const GlyphIcon(AppGlyphs.more),
+            ),
+            popupBuilder: (_) => PopupMenu(items: items),
+          );
     return AnimatedSwitcher(
       duration: context.motionDuration(commonDuration),
       layoutBuilder: (currentChild, previousChildren) => Stack(
@@ -341,14 +352,24 @@ class _ResourceItem extends StatelessWidget {
         children: [...previousChildren, ?currentChild],
       ),
       child: isUpdating
-          ? const ActivityIndicator(key: ValueKey('updating'), size: 24)
-          : chip == null
-          ? const SizedBox.shrink()
-          : TonalChip(
-              key: const ValueKey('chip'),
-              label: chip,
-              color: context.raisedSurfaceLevel.colorOf(colorScheme),
-              foregroundColor: colorScheme.onSurfaceVariant,
+          ? const SizedBox(
+              key: ValueKey('updating'),
+              width: 40,
+              height: 40,
+              child: Center(child: ActivityIndicator(size: 24)),
+            )
+          : Row(
+              key: const ValueKey('ready'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (chip != null)
+                  TonalChip(
+                    label: chip,
+                    color: context.raisedSurfaceLevel.colorOf(colorScheme),
+                    foregroundColor: colorScheme.onSurfaceVariant,
+                  ),
+                if (moreButton != null) moreButton,
+              ],
             ),
     );
   }
@@ -358,7 +379,7 @@ class _ResourceItem extends StatelessWidget {
     final subtitleStyle = context.listCaptionStyle;
     return ContextMenuRegion(
       menuItems: _menuItems(context),
-      child: DecorationListItem(
+      child: DecsheetsListItem(
         onPressed: onEdit,
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: lastUpdateTime != null || pending
